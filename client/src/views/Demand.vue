@@ -9,7 +9,7 @@
     <div v-else-if="error" class="error">{{ error }}</div>
     <div v-else>
       <div class="demand-trend-cards">
-        <div class="trend-card increasing-card">
+        <div class="stat-card trend-card increasing-card">
           <div class="trend-header">
             <div class="trend-icon">↑</div>
             <div>
@@ -28,7 +28,7 @@
           </div>
         </div>
 
-        <div class="trend-card stable-card">
+        <div class="stat-card trend-card stable-card">
           <div class="trend-header">
             <div class="trend-icon">→</div>
             <div>
@@ -47,7 +47,7 @@
           </div>
         </div>
 
-        <div class="trend-card decreasing-card">
+        <div class="stat-card trend-card decreasing-card">
           <div class="trend-header">
             <div class="trend-icon">↓</div>
             <div>
@@ -227,20 +227,8 @@ export default {
 .demand-trend-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 1.5rem;
-  margin-bottom: 2rem;
-}
-
-.trend-card {
-  background: white;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 1.5rem;
-  transition: all 0.2s ease;
-}
-
-.trend-card:hover {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  gap: var(--space-6);
+  margin-bottom: var(--space-6);
 }
 
 .increasing-card {
@@ -258,9 +246,9 @@ export default {
 .trend-header {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  margin-bottom: 1rem;
-  padding-bottom: 1rem;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-4);
   border-bottom: 1px solid #f1f5f9;
 }
 
@@ -309,14 +297,14 @@ export default {
 .trend-items {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--space-3);
 }
 
 .trend-item {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0.5rem 0.75rem;
+  padding: var(--space-2) var(--space-3);
   background: #f8fafc;
   border-radius: 6px;
   transition: background 0.2s;
@@ -334,7 +322,7 @@ export default {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  margin-right: 1rem;
+  margin-right: var(--space-4);
 }
 
 .item-change {
@@ -364,6 +352,12 @@ export default {
   color: #64748b;
   font-style: italic;
   text-align: center;
-  padding: 0.5rem;
+  padding: var(--space-2);
+}
+
+@media (max-width: 767px) {
+  .demand-trend-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>
