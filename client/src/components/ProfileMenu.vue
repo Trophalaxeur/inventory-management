@@ -1,15 +1,18 @@
 <template>
-  <div class="profile-menu">
+  <div class="profile-menu" :class="{ compact }">
     <button
       class="profile-button"
+      :title="compact ? currentUser.name : null"
       @click="toggleDropdown"
       @blur="handleBlur"
     >
       <div class="avatar">
         {{ getInitials(currentUser.name) }}
       </div>
-      <span class="profile-name">{{ currentUser.name }}</span>
+      <!-- .sr-only is the global utility from App.vue: the name stays the button's accessible name -->
+      <span class="profile-name" :class="{ 'sr-only': compact }">{{ currentUser.name }}</span>
       <svg
+        v-if="!compact"
         class="chevron"
         :class="{ 'chevron-open': isDropdownOpen }"
         width="16"
@@ -78,6 +81,14 @@ import { ref, computed } from 'vue'
 import { useAuth } from '../composables/useAuth'
 import { useI18n } from '../composables/useI18n'
 
+// compact: avatar-only presentation for the collapsed sidebar rail
+defineProps({
+  compact: {
+    type: Boolean,
+    default: false
+  }
+})
+
 const { currentUser, logout, getInitials } = useAuth()
 const { t } = useI18n()
 
@@ -120,22 +131,24 @@ const handleLogout = () => {
   position: relative;
 }
 
+/* Styled for the dark sidebar footer */
 .profile-button {
+  width: 100%;
   display: flex;
   align-items: center;
-  gap: 0.625rem;
-  padding: 0.5rem 0.875rem;
-  background: white;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  gap: var(--space-3);
+  padding: var(--space-2);
+  background: transparent;
+  border: 1px solid var(--sidebar-border);
+  border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.15s ease;
   font-family: inherit;
+  text-align: left;
 }
 
 .profile-button:hover {
-  background: #f8fafc;
-  border-color: #cbd5e1;
+  background: var(--sidebar-hover);
 }
 
 .avatar {
@@ -153,13 +166,23 @@ const handleLogout = () => {
 }
 
 .profile-name {
+  flex: 1;
+  min-width: 0;
   font-size: 0.875rem;
   font-weight: 500;
-  color: #0f172a;
+  color: var(--sidebar-text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.avatar {
+  flex-shrink: 0;
 }
 
 .chevron {
-  color: #64748b;
+  flex-shrink: 0;
+  color: var(--sidebar-text);
   transition: transform 0.2s ease;
 }
 
@@ -167,10 +190,13 @@ const handleLogout = () => {
   transform: rotate(180deg);
 }
 
+/* Opens upward and left-aligned: from the sidebar footer a downward, right-aligned menu leaves the screen */
 .dropdown-menu {
   position: absolute;
-  top: calc(100% + 0.5rem);
-  right: 0;
+  bottom: calc(100% + var(--space-2));
+  left: 0;
+  top: auto;
+  right: auto;
   min-width: 280px;
   background: white;
   border: 1px solid #e2e8f0;
@@ -178,6 +204,25 @@ const handleLogout = () => {
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
   z-index: 1000;
   overflow: hidden;
+}
+
+/* Rail: a 64px column cannot hold the 280px menu, so it opens beside the rail, bottom-aligned
+   with the avatar. The wrapper spans the full rail width (see .is-rail .sidebar-footer in
+   App.vue), so 100% + gap is the rail's right edge plus a gap. */
+.compact .profile-button {
+  width: 40px;
+  height: 40px;
+  margin: 0 auto;
+  padding: 0;
+  justify-content: center;
+  gap: 0;
+}
+
+.compact .dropdown-menu {
+  left: calc(100% + var(--space-2));
+  bottom: 0;
+  top: auto;
+  right: auto;
 }
 
 .dropdown-header {

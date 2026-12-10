@@ -1,42 +1,79 @@
 <template>
-  <div class="app">
-    <header class="top-nav">
-      <div class="nav-container">
-        <div class="logo">
-          <h1>{{ t('nav.companyName') }}</h1>
-          <span class="subtitle">{{ t('nav.subtitle') }}</span>
-        </div>
-        <nav class="nav-tabs">
-          <router-link to="/" :class="{ active: $route.path === '/' }">
-            {{ t('nav.overview') }}
-          </router-link>
-          <router-link to="/inventory" :class="{ active: $route.path === '/inventory' }">
-            {{ t('nav.inventory') }}
-          </router-link>
-          <router-link to="/orders" :class="{ active: $route.path === '/orders' }">
-            {{ t('nav.orders') }}
-          </router-link>
-          <router-link to="/spending" :class="{ active: $route.path === '/spending' }">
-            {{ t('nav.finance') }}
-          </router-link>
-          <router-link to="/demand" :class="{ active: $route.path === '/demand' }">
-            {{ t('nav.demandForecast') }}
-          </router-link>
-          <router-link to="/reports" :class="{ active: $route.path === '/reports' }">
-            Reports
-          </router-link>
-        </nav>
-        <LanguageSwitcher />
+  <div class="app" :class="{ 'is-rail': isRail, 'is-overlay': isOverlayOpen }">
+    <aside id="app-sidebar" class="sidebar">
+      <div class="sidebar-brand">
+        <span v-if="isRail" class="brand-mark" aria-hidden="true">{{ companyInitials }}</span>
+        <span class="brand-name" :class="{ 'sr-only': isRail }">{{ t('nav.companyName') }}</span>
+        <span class="brand-subtitle" :class="{ 'sr-only': isRail }">{{ t('nav.subtitle') }}</span>
+      </div>
+
+      <nav class="sidebar-nav">
+        <router-link
+          v-for="item in navItems"
+          :key="item.path"
+          :to="item.path"
+          class="nav-item"
+          :class="{ active: $route.path === item.path }"
+          :title="isRail ? t(item.labelKey) : null"
+        >
+          <svg
+            class="nav-icon"
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path v-for="d in item.icon" :key="d" :d="d" />
+          </svg>
+          <span :class="{ 'sr-only': isRail }">{{ t(item.labelKey) }}</span>
+        </router-link>
+      </nav>
+
+      <div class="sidebar-toggle-wrap">
+        <button
+          class="sidebar-toggle"
+          type="button"
+          aria-controls="app-sidebar"
+          :aria-expanded="!isRail"
+          :aria-label="toggleLabel"
+          :title="toggleLabel"
+          @click="toggleSidebar"
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <!-- Points right to expand the rail, left to collapse the full sidebar -->
+            <path :d="isRail ? 'M9 6l6 6-6 6' : 'M15 6l-6 6 6 6'" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="sidebar-footer">
+        <LanguageSwitcher :compact="isRail" />
         <ProfileMenu
+          :compact="isRail"
           @show-profile-details="showProfileDetails = true"
           @show-tasks="showTasks = true"
         />
       </div>
-    </header>
-    <FilterBar />
-    <main class="main-content">
-      <router-view />
-    </main>
+    </aside>
+
+    <div
+      v-if="isOverlayOpen"
+      class="sidebar-backdrop"
+      aria-hidden="true"
+      @click="isOverlayOpen = false"
+    ></div>
+
+    <div class="app-content">
+      <FilterBar />
+      <main class="main-content">
+        <router-view />
+      </main>
+    </div>
 
     <ProfileDetailsModal
       :is-open="showProfileDetails"
@@ -55,7 +92,8 @@
 </template>
 
 <script>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { api } from './api'
 import { useAuth } from './composables/useAuth'
 import { useI18n } from './composables/useI18n'
@@ -80,6 +118,69 @@ export default {
     const showProfileDetails = ref(false)
     const showTasks = ref(false)
     const apiTasks = ref([])
+    const route = useRoute()
+
+    // Sidebar state. From 1280px up the user collapses/expands the full sidebar and the choice
+    // persists. Below that the rail is the resting state and the toggle opens a transient overlay,
+    // which is never persisted: the next page load should start from the rail again.
+    const desktopQuery = window.matchMedia('(min-width: 1280px)') // keep in sync with the CSS breakpoint
+    const isDesktop = ref(desktopQuery.matches)
+    const isCollapsed = ref(localStorage.getItem('sidebar-collapsed') === 'true')
+    const isOverlayOpen = ref(false)
+
+    const isRail = computed(() => (isDesktop.value ? isCollapsed.value : !isOverlayOpen.value))
+
+    const toggleLabel = computed(() => t(isRail.value ? 'nav.expandSidebar' : 'nav.collapseSidebar'))
+
+    // Brand mark for the rail: first letter of the first two words, or the first two characters
+    // when the name is a single word (Japanese names carry no spaces). Array.from keeps
+    // surrogate pairs whole.
+    const companyInitials = computed(() => {
+      const words = t('nav.companyName').trim().split(/\s+/).filter(Boolean)
+      const chars = words.length > 1
+        ? words.slice(0, 2).map(word => Array.from(word)[0])
+        : Array.from(words[0] || '').slice(0, 2)
+      return chars.join('').toUpperCase()
+    })
+
+    const toggleSidebar = () => {
+      if (isDesktop.value) {
+        isCollapsed.value = !isCollapsed.value
+      } else {
+        isOverlayOpen.value = !isOverlayOpen.value
+      }
+    }
+
+    watch(isCollapsed, (value) => {
+      localStorage.setItem('sidebar-collapsed', String(value))
+    })
+
+    // Crossing the breakpoint (resize, rotation) must not leave a stale overlay behind
+    const handleBreakpointChange = (event) => {
+      isDesktop.value = event.matches
+      isOverlayOpen.value = false
+    }
+
+    // One entry per route in main.js; icons are inline SVG paths because the client ships no icon library
+    const navItems = [
+      { path: '/', labelKey: 'nav.overview', icon: ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h6v6h-6z'] },
+      { path: '/inventory', labelKey: 'nav.inventory', icon: ['M21 8l-9-5-9 5 9 5 9-5z', 'M3 8v8l9 5 9-5V8', 'M12 13v8'] },
+      { path: '/orders', labelKey: 'nav.orders', icon: ['M6 3h12v18l-3-2-3 2-3-2-3 2V3z', 'M9 8h6', 'M9 12h6', 'M9 16h4'] },
+      { path: '/spending', labelKey: 'nav.finance', icon: ['M3 7a2 2 0 0 1 2-2h12v4', 'M3 7v10a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2z', 'M16 14h.01'] },
+      { path: '/demand', labelKey: 'nav.demandForecast', icon: ['M3 17l6-6 4 4 8-8', 'M15 7h6v6'] },
+      { path: '/reports', labelKey: 'nav.reports', icon: ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5', 'M9 13h6', 'M9 17h6'] }
+    ]
+
+    // The overlay closes on navigation and on Escape (backdrop click is handled in the template)
+    watch(() => route.fullPath, () => {
+      isOverlayOpen.value = false
+    })
+
+    const handleKeydown = (event) => {
+      if (event.key === 'Escape' && isOverlayOpen.value) {
+        isOverlayOpen.value = false
+      }
+    }
 
     // Merge mock tasks from currentUser with API tasks
     const tasks = computed(() => {
@@ -146,10 +247,25 @@ export default {
       }
     }
 
-    onMounted(loadTasks)
+    onMounted(() => {
+      loadTasks()
+      window.addEventListener('keydown', handleKeydown)
+      desktopQuery.addEventListener('change', handleBreakpointChange)
+    })
+
+    onBeforeUnmount(() => {
+      window.removeEventListener('keydown', handleKeydown)
+      desktopQuery.removeEventListener('change', handleBreakpointChange)
+    })
 
     return {
       t,
+      navItems,
+      isRail,
+      isOverlayOpen,
+      toggleLabel,
+      companyInitials,
+      toggleSidebar,
       showProfileDetails,
       showTasks,
       tasks,
@@ -162,6 +278,27 @@ export default {
 </script>
 
 <style>
+:root {
+  --space-1: 4px;  --space-2: 8px;   --space-3: 12px; --space-4: 16px;
+  --space-5: 20px; --space-6: 24px;  --space-8: 32px; --space-10: 40px; --space-12: 48px;
+
+  --radius-sm: 6px; --radius-md: 10px; --radius-card: 12px;
+
+  --canvas: #f8fafc;  --surface: #ffffff; --border: #e2e8f0;
+  --text: #0f172a;    --text-muted: #64748b;
+  --accent: #2563eb;  --accent-soft: #eff6ff;
+
+  --sidebar-bg: #0f172a;        --sidebar-hover: #1e293b;   --sidebar-border: #1e293b;
+  --sidebar-text: #94a3b8;      --sidebar-text-strong: #f8fafc;
+  --sidebar-active-bg: rgba(59, 130, 246, 0.16); --sidebar-active-bar: #3b82f6;
+
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-card-hover: 0 4px 12px rgba(15, 23, 42, 0.08);
+
+  --sidebar-width: 248px;
+  --sidebar-rail-width: 64px;
+}
+
 * {
   margin: 0;
   padding: 0;
@@ -170,160 +307,336 @@ export default {
 
 body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  background: #f8fafc;
-  color: #1e293b;
+  background: var(--canvas);
+  color: var(--text);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Visually hidden, still read by screen readers. Also used by the footer components in rail mode. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Shell: sidebar column + content column. minmax(0, 1fr) lets wide tables scroll inside
+   .table-container instead of stretching the page sideways.
+   Mobile-first: the sidebar column is the rail width. At 1280px and up the column follows the
+   sidebar (full or collapsed, see the media query below). */
 .app {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: var(--sidebar-rail-width) minmax(0, 1fr);
   min-height: 100vh;
 }
 
-.top-nav {
-  background: #ffffff;
-  border-bottom: 1px solid #e2e8f0;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
+/* Below 1280px the track stays at rail width and only the sidebar's own width animates: the
+   expanded sidebar spills over the content as an overlay. Pushing the content instead would
+   squeeze charts and tables by another 184px on a screen that is already narrow, and reflow
+   them every time someone only wants to read a label. */
+.sidebar {
   position: sticky;
   top: 0;
+  height: 100vh;
+  width: var(--sidebar-rail-width);
   z-index: 100;
+  display: flex;
+  flex-direction: column;
+  background: var(--sidebar-bg);
+  color: var(--sidebar-text);
+  transition: width 200ms ease;
 }
 
-.nav-container {
-  max-width: 1600px;
-  margin: 0 auto;
+.is-overlay .sidebar {
+  width: var(--sidebar-width);
+  z-index: 160;
+}
+
+/* Sits between the content and the expanded sidebar (z-index ladder: 150 / 160) */
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  background: rgba(15, 23, 42, 0.5);
+}
+
+/* From 1280px the sidebar takes real space: the grid track animates (not the sidebar width) so
+   the content column widens or narrows with it. */
+@media (min-width: 1280px) {
+  .app {
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+    transition: grid-template-columns 200ms ease;
+  }
+
+  .app.is-rail {
+    grid-template-columns: var(--sidebar-rail-width) minmax(0, 1fr);
+  }
+
+  .sidebar {
+    width: auto;
+    transition: none;
+  }
+}
+
+.sidebar-brand {
+  height: 64px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 var(--space-6);
+  border-bottom: 1px solid var(--sidebar-border);
+  overflow: hidden;
+}
+
+.is-rail .sidebar-brand {
+  align-items: center;
+  padding: 0;
+}
+
+.brand-mark {
   display: flex;
   align-items: center;
-  padding: 0 2rem;
-  height: 70px;
-}
-
-.nav-container > .nav-tabs {
-  margin-left: auto;
-  margin-right: 1rem;
-}
-
-.nav-container > .language-switcher {
-  margin-right: 1rem;
-}
-
-.logo {
-  display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
-}
-
-.logo h1 {
-  font-size: 1.375rem;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 13px;
   font-weight: 700;
-  color: #0f172a;
-  letter-spacing: -0.025em;
+  letter-spacing: 0.02em;
 }
 
-.subtitle {
-  font-size: 0.813rem;
-  color: #64748b;
-  font-weight: 400;
-  padding-left: 0.75rem;
-  border-left: 1px solid #e2e8f0;
+.brand-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--sidebar-text-strong);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.nav-tabs {
+.brand-subtitle {
+  font-size: 12px;
+  color: var(--sidebar-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Only the nav zone scrolls: a scrolling <aside> would clip the footer dropdowns at its edge.
+   overflow-x is hidden so labels do not trigger a horizontal scrollbar while the width animates. */
+.sidebar-nav {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
-  gap: 0.25rem;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-3);
 }
 
-.nav-tabs a {
-  padding: 0.625rem 1.25rem;
-  color: #64748b;
-  text-decoration: none;
-  font-weight: 500;
-  font-size: 0.938rem;
-  border-radius: 6px;
-  transition: all 0.2s ease;
+.nav-item {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 40px;
+  flex-shrink: 0;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--sidebar-text);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.nav-tabs a:hover {
-  color: #0f172a;
-  background: #f1f5f9;
+.nav-item:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-text-strong);
 }
 
-.nav-tabs a.active {
-  color: #2563eb;
-  background: #eff6ff;
+.nav-item.active {
+  background: var(--sidebar-active-bg);
+  color: var(--sidebar-text-strong);
 }
 
-.nav-tabs a.active::after {
+.nav-item.active::before {
   content: '';
   position: absolute;
-  bottom: -1px;
   left: 0;
-  right: 0;
-  height: 2px;
-  background: #2563eb;
+  top: var(--space-2);
+  bottom: var(--space-2);
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--sidebar-active-bar);
+}
+
+.nav-item:focus-visible,
+.sidebar-toggle:focus-visible {
+  outline: 2px solid var(--sidebar-active-bar);
+  outline-offset: 2px;
+}
+
+.nav-icon {
+  flex-shrink: 0;
+}
+
+/* Rail: icons centered, labels are .sr-only (set in the template) */
+.is-rail .nav-item {
+  justify-content: center;
+  gap: 0;
+  padding: 0;
+}
+
+/* Collapse/expand toggle, pinned under the scrolling nav so it never scrolls away */
+.sidebar-toggle-wrap {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 var(--space-3) var(--space-3);
+  overflow: hidden;
+}
+
+.is-rail .sidebar-toggle-wrap {
+  justify-content: center;
+}
+
+.sidebar-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--sidebar-text);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.sidebar-toggle:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-text-strong);
+}
+
+.sidebar-footer {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-top: 1px solid var(--sidebar-border);
+}
+
+/* In the rail the footer has no side padding: each component then spans the full 64px, which
+   lets its dropdown anchor to the rail's right edge (left: calc(100% + var(--space-2))) while
+   the 40px trigger centers itself. */
+.is-rail .sidebar-footer {
+  padding: var(--space-3) 0;
+}
+
+.app-content {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .main-content {
   flex: 1;
-  max-width: 1600px;
   width: 100%;
+  max-width: 1440px;
   margin: 0 auto;
-  padding: 1.5rem 2rem;
+  padding: var(--space-8);
+}
+
+@media (max-width: 1023px) {
+  .main-content {
+    padding: var(--space-6);
+  }
+}
+
+@media (max-width: 767px) {
+  .main-content {
+    padding: var(--space-4);
+  }
+}
+
+/* Last on purpose: must win over the transitions declared above at equal specificity */
+@media (prefers-reduced-motion: reduce) {
+  .app,
+  .sidebar {
+    transition: none;
+  }
 }
 
 .page-header {
-  margin-bottom: 1.5rem;
+  margin-bottom: var(--space-6);
 }
 
 .page-header h2 {
   font-size: 1.875rem;
   font-weight: 700;
-  color: #0f172a;
-  margin-bottom: 0.375rem;
+  color: var(--text);
+  margin-bottom: var(--space-1);
   letter-spacing: -0.025em;
 }
 
 .page-header p {
-  color: #64748b;
+  color: var(--text-muted);
   font-size: 0.938rem;
 }
 
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 1.25rem;
-  margin-bottom: 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-6);
+  margin-bottom: var(--space-6);
+}
+
+/* One box for both card kinds */
+.card,
+.stat-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  padding: var(--space-6);
 }
 
 .stat-card {
-  background: white;
-  padding: 1.25rem;
-  border-radius: 10px;
-  border: 1px solid #e2e8f0;
-  transition: all 0.2s ease;
+  transition: box-shadow 0.2s ease;
 }
 
 .stat-card:hover {
-  border-color: #cbd5e1;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--shadow-card-hover);
 }
 
 .stat-label {
-  color: #64748b;
-  font-size: 0.875rem;
+  color: var(--text-muted);
+  font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
-  margin-bottom: 0.625rem;
+  letter-spacing: 0.05em;
+  margin-bottom: var(--space-2);
 }
 
 .stat-value {
-  font-size: 2.25rem;
+  font-size: 28px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--text);
   letter-spacing: -0.025em;
 }
 
@@ -344,27 +657,25 @@ body {
 }
 
 .card {
-  background: white;
-  border-radius: 10px;
-  padding: 1.25rem;
-  border: 1px solid #e2e8f0;
-  margin-bottom: 1.25rem;
+  margin-bottom: var(--space-6);
 }
 
 .card-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 1rem;
-  padding-bottom: 0.875rem;
-  border-bottom: 1px solid #e2e8f0;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border);
 }
 
 .card-title {
-  font-size: 1.125rem;
-  font-weight: 700;
-  color: #0f172a;
-  letter-spacing: -0.025em;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.01em;
 }
 
 .table-container {
@@ -384,7 +695,7 @@ thead {
 
 th {
   text-align: left;
-  padding: 0.5rem 0.75rem;
+  padding: var(--space-3);
   font-weight: 600;
   color: #475569;
   font-size: 0.75rem;
@@ -393,7 +704,7 @@ th {
 }
 
 td {
-  padding: 0.5rem 0.75rem;
+  padding: var(--space-3);
   border-top: 1px solid #f1f5f9;
   color: #334155;
   font-size: 0.875rem;
@@ -409,6 +720,7 @@ tbody tr:hover {
 
 .badge {
   display: inline-block;
+  white-space: nowrap;
   padding: 0.313rem 0.75rem;
   border-radius: 6px;
   font-size: 0.75rem;
@@ -469,7 +781,7 @@ tbody tr:hover {
 
 .loading {
   text-align: center;
-  padding: 3rem;
+  padding: var(--space-12);
   color: #64748b;
   font-size: 0.938rem;
 }
@@ -478,9 +790,9 @@ tbody tr:hover {
   background: #fef2f2;
   border: 1px solid #fecaca;
   color: #991b1b;
-  padding: 1rem;
-  border-radius: 8px;
-  margin: 1rem 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-sm);
+  margin: var(--space-4) 0;
   font-size: 0.938rem;
 }
 </style>

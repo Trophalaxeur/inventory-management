@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: core-redesign
+expected_outcome: |
+  The client renders a dark vertical sidebar on the left holding every route,
+  the top navigation bar is gone, page spacing follows one shared scale,
+  the production build passes, and the app still works on a narrow screen.

@@ -1,7 +1,8 @@
 <template>
-  <div class="language-switcher">
+  <div class="language-switcher" :class="{ compact }">
     <button
       class="language-button"
+      :title="compact ? localeName : null"
       @click="toggleDropdown"
       @blur="handleBlur"
     >
@@ -17,8 +18,10 @@
         <path d="M10 3C10 3 7.5 5.5 7.5 10C7.5 14.5 10 17 10 17" stroke="currentColor" stroke-width="1.5"/>
         <path d="M10 3C10 3 12.5 5.5 12.5 10C12.5 14.5 10 17 10 17" stroke="currentColor" stroke-width="1.5"/>
       </svg>
-      <span class="language-label">{{ localeName }}</span>
+      <!-- .sr-only is the global utility from App.vue: the label stays the button's accessible name -->
+      <span class="language-label" :class="{ 'sr-only': compact }">{{ localeName }}</span>
       <svg
+        v-if="!compact"
         class="chevron"
         :class="{ 'chevron-open': isDropdownOpen }"
         width="16"
@@ -58,6 +61,14 @@
 import { ref } from 'vue'
 import { useI18n } from '../composables/useI18n'
 
+// compact: icon-only presentation for the collapsed sidebar rail
+defineProps({
+  compact: {
+    type: Boolean,
+    default: false
+  }
+})
+
 const { currentLocale, setLocale, availableLocales, localeName } = useI18n()
 
 const isDropdownOpen = ref(false)
@@ -93,37 +104,41 @@ const selectLanguage = (locale) => {
   position: relative;
 }
 
+/* Styled for the dark sidebar footer */
 .language-button {
+  width: 100%;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0.875rem;
-  background: white;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: transparent;
+  border: 1px solid var(--sidebar-border);
+  border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.15s ease, color 0.15s ease;
   font-family: inherit;
   font-size: 0.875rem;
-  color: #334155;
+  color: var(--sidebar-text);
 }
 
 .language-button:hover {
-  background: #f8fafc;
-  border-color: #cbd5e1;
+  background: var(--sidebar-hover);
+  color: var(--sidebar-text-strong);
 }
 
 .globe-icon {
-  color: #64748b;
+  color: var(--sidebar-text);
   flex-shrink: 0;
 }
 
 .language-label {
+  flex: 1;
+  text-align: left;
   font-weight: 500;
 }
 
 .chevron {
-  color: #64748b;
+  color: var(--sidebar-text);
   transition: transform 0.2s ease;
   flex-shrink: 0;
 }
@@ -132,10 +147,13 @@ const selectLanguage = (locale) => {
   transform: rotate(180deg);
 }
 
+/* Opens upward and left-aligned: from the sidebar footer a downward, right-aligned menu leaves the screen */
 .dropdown-menu {
   position: absolute;
-  top: calc(100% + 0.5rem);
-  right: 0;
+  bottom: calc(100% + var(--space-2));
+  left: 0;
+  top: auto;
+  right: auto;
   min-width: 160px;
   background: white;
   border: 1px solid #e2e8f0;
@@ -143,6 +161,25 @@ const selectLanguage = (locale) => {
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
   z-index: 1000;
   overflow: hidden;
+}
+
+/* Rail: a 64px column cannot hold the menu, so it opens beside the rail, bottom-aligned with the
+   trigger. The wrapper spans the full rail width (see .is-rail .sidebar-footer in App.vue), so
+   100% + gap is the rail's right edge plus a gap. */
+.compact .language-button {
+  width: 40px;
+  height: 40px;
+  margin: 0 auto;
+  padding: 0;
+  justify-content: center;
+  gap: 0;
+}
+
+.compact .dropdown-menu {
+  left: calc(100% + var(--space-2));
+  bottom: 0;
+  top: auto;
+  right: auto;
 }
 
 .dropdown-item {
